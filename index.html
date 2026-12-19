@@ -1,0 +1,316 @@
+<!doctype html>
+<html lang="lt">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Fishing Intelligence System</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+  <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.css">
+  <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.Default.css">
+  <link rel="stylesheet" href="styles.css">
+  <script defer src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script defer src="https://unpkg.com/leaflet.markercluster@1.5.3/dist/leaflet.markercluster.js"></script>
+  <script defer src="db.js"></script>
+  <script defer src="geo.js"></script>
+  <script defer src="extraction.js"></script>
+  <script defer src="discovery.js"></script>
+  <script defer src="app.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <button id="menuToggle" class="menu-toggle" type="button" aria-label="Atverti meniu">Meniu</button>
+    <div>
+      <p class="eyebrow">Vietinė žūklės žvalgyba</p>
+      <h1>Fishing Intelligence System</h1>
+    </div>
+  </header>
+
+  <aside id="sidebar" class="sidebar">
+    <nav>
+      <button class="nav-item active" data-view="dashboard" type="button">Pagrindinis</button>
+      <button class="nav-item" data-view="map" type="button">Žūklės žemėlapis</button>
+      <button class="nav-item" data-view="scanner" type="button">Tinklaraščio skaitytuvas</button>
+      <button class="nav-item discovery-nav" data-view="discovery" type="button">Straipsnių paieška</button>
+      <button class="nav-item" data-view="articles" type="button">Straipsniai</button>
+      <button class="nav-item" data-view="species" type="button">Žuvų rūšys</button>
+      <button class="nav-item" data-view="locations" type="button">Žūklės vietos</button>
+      <button class="nav-item" data-view="reports" type="button">Žūklės ataskaitos</button>
+      <button class="nav-item" data-view="geo-import" type="button">Geografiniai duomenys</button>
+      <button class="nav-item" data-view="settings" type="button">Nustatymai</button>
+    </nav>
+  </aside>
+
+  <main id="main" class="main">
+    <section id="dashboard-view" class="view active">
+      <div class="view-heading">
+        <div><p class="eyebrow dark">Sistemos apžvalga</p><h2>Pagrindinis</h2></div>
+      </div>
+      <div id="dashboardStats" class="stats-grid"></div>
+      <div class="dashboard-grid">
+        <section class="card"><h3>Paskutiniai straipsniai</h3><div id="recentArticles"></div></section>
+        <section class="card"><h3>Populiariausios žuvys</h3><div id="topSpecies"></div></section>
+        <section class="card"><h3>Populiariausios vietos</h3><div id="topLocations"></div></section>
+        <section class="card"><h3>Paskutinės vietos</h3><div id="recentLocations"></div></section>
+      </div>
+    </section>
+
+    <section id="map-view" class="view">
+      <div class="view-heading map-heading">
+        <div><p class="eyebrow dark">Interaktyvūs duomenys</p><h2>Žūklės žemėlapis</h2></div>
+        <button id="addMarkerButton" class="secondary" type="button">Pridėti žymę</button>
+      </div>
+      <div class="map-toolbar">
+        <label>Žuvų rūšis <select id="mapSpeciesFilter"><option value="">Visos</option></select></label>
+        <label>Būdas <select id="mapTechniqueFilter"><option value="">Visi</option></select></label>
+        <label>Patikimumas <select id="mapConfidenceFilter">
+          <option value="">Visi</option><option value="HIGH">HIGH</option><option value="MEDIUM">MEDIUM</option><option value="LOW">LOW</option>
+        </select></label>
+        <label>Publikacijos nuo <input id="mapPublicationFilter" type="date"></label>
+        <label>Žūklės nuo <input id="mapFishingFilter" type="date"></label>
+        <button id="clearMapFilters" class="secondary" type="button">Išvalyti</button>
+      </div>
+      <div id="map"></div>
+    </section>
+
+    <section id="scanner-view" class="view">
+      <div class="view-heading"><div><p class="eyebrow dark">Straipsnių importas</p><h2>Tinklaraščio skaitytuvas</h2></div></div>
+      <div class="scanner-grid">
+        <section class="card">
+          <h3>Įkelti straipsnį</h3>
+          <label for="blogUrl">Tinklaraščio ar straipsnio URL</label>
+          <input id="blogUrl" type="url" placeholder="https://example.lt/zvejyba/">
+          <label for="blogName">Tinklaraščio pavadinimas</label>
+          <input id="blogName" type="text" placeholder="Neprivaloma">
+          <div class="button-row">
+            <button id="fetchArticle" class="secondary" type="button">Bandyti atsisiųsti</button>
+            <button id="importArticleFile" class="secondary" type="button">Įkelti HTML/TXT/JSON/CSV</button>
+            <input id="articleFile" type="file" accept=".html,.htm,.txt,.json,.csv" hidden>
+          </div>
+          <p id="fetchStatus" class="hint"></p>
+          <div id="importAlternatives" class="import-alternatives hidden" aria-live="polite">
+            <h4>Alternatyvūs importavimo būdai</h4>
+            <p class="hint">Naršyklės CORS ribojimas neleidžia automatiškai nuskaityti šio puslapio. Nėra galimų aplink CORS vykdomų sprendimų.</p>
+            <div class="button-row">
+              <button id="focusPasteText" class="secondary" type="button">A — Įklijuoti straipsnio tekstą</button>
+              <button id="alternativeImportFile" class="secondary" type="button">B — Importuoti HTML/TXT failą</button>
+              <button id="openOriginalArticle" class="secondary" type="button">C — Atverti originalų straipsnį</button>
+            </div>
+          </div>
+          <label for="articleTitle">Straipsnio pavadinimas</label>
+          <input id="articleTitle" type="text">
+          <label for="articleText">Straipsnio tekstas</label>
+          <textarea id="articleText" rows="12" placeholder="Įklijuokite pilną straipsnio tekstą..."></textarea>
+          <div class="two-columns">
+            <div><label for="publicationDate">Publikacijos data</label><input id="publicationDate" type="date"></div>
+            <div><label for="fishingDate">Žūklės data</label><input id="fishingDate" type="date"></div>
+          </div>
+          <button id="saveArticle" class="primary" type="button">Analizuoti ir patikrinti</button>
+          <div id="articleVerification" class="article-verification hidden">
+            <h4>Patikrinkite ištrauktą informaciją</h4>
+            <pre id="articleVerificationPreview" class="analysis-preview"></pre>
+            <label class="radio-label"><input id="confirmArticleAnalysis" type="checkbox"> Patvirtinu, kad ištraukta informacija atitinka straipsnį</label>
+            <div class="button-row">
+              <button id="confirmSaveArticle" class="primary" type="button" disabled>Išsaugoti patvirtintą straipsnį</button>
+            </div>
+          </div>
+        </section>
+
+        <section id="discovery-view" class="view">
+          <div class="view-heading">
+            <div><p class="eyebrow dark">Laikinas automatinės paieškos modulis</p><h2>Fishing Article Discovery</h2></div>
+            <label class="feature-toggle"><input id="discoveryEnabledToggle" type="checkbox"> Modulis įjungtas</label>
+          </div>
+          <section id="discoveryContent" class="card">
+            <h3>Paieškos parametrai</h3>
+            <div class="form-grid">
+              <label>Šalis
+                <select id="discoveryCountry">
+                  <option value="">Nenurodyta</option>
+                  <option value="Lithuania">Lithuania / Lietuva</option>
+                  <option value="Latvia">Latvia / Latvija</option>
+                  <option value="Poland">Poland / Lenkija</option>
+                  <option value="Estonia">Estonia / Estija</option>
+                </select>
+              </label>
+              <label>Žūklės vieta<input id="discoveryLocation" type="text" placeholder="pvz., Galvė, Sartai, Nemunas"></label>
+              <label>Žuvies rūšis
+                <select id="discoverySpecies">
+                  <option value="">Nenurodyta</option>
+                  <option>Pikė</option><option>Ešerys</option><option>Starkis</option><option>Karpis</option><option>Lydeka</option>
+                  <option>Karšis</option><option>Šamas</option><option>Upėtakis</option><option>Lašiša</option><option>Lynas</option>
+                </select>
+              </label>
+              <label>Laikotarpis
+                <select id="discoveryPeriod">
+                  <option value="">Bet koks laikas</option><option value="7">Paskutinės 7 dienos</option>
+                  <option value="30">Paskutinės 30 dienų</option><option value="90">Paskutinės 90 dienų</option>
+                  <option value="all">Visas laikotarpis</option>
+                </select>
+              </label>
+              <label>Kalba
+                <select id="discoveryLanguage">
+                  <option value="lt">Lietuvių</option><option value="en">English</option>
+                  <option value="pl">Polski</option><option value="lv">Latviešu</option>
+                </select>
+              </label>
+              <label>Paieškos sistema
+                <select id="discoveryEngine">
+                  <option value="google">Google</option><option value="bing">Bing</option><option value="both">Google ir Bing</option>
+                </select>
+              </label>
+              <label>Paieškos kategorija
+                <select id="discoveryCategory">
+                  <option value="blogs">A. Žūklės tinklaraščiai</option>
+                  <option value="forums">B. Žvejų forumai</option>
+                  <option value="reports">C. Žūklės ataskaitos</option>
+                  <option value="locations">D. Žūklės vietos</option>
+                  <option value="species">E. Žuvys ir sugavimai</option>
+                  <option value="techniques">F. Žūklės būdai</option>
+                  <option value="recent">G. Naujausios žvejybinės patirtys</option>
+                </select>
+              </label>
+              <label>Būdas
+                <select id="discoveryTechnique">
+                  <option value="">Nenurodytas</option><option>Spiningavimas</option><option>Feederis</option>
+                  <option>Plūdinė žūklė</option><option>Karpinė žūklė</option><option>Muselinė žūklė</option>
+                  <option>Po ledu</option><option>Trolingas</option><option>Paprastoji dugninė žūklė</option>
+                </select>
+              </label>
+              <label>Sezonas
+                <select id="discoverySeason">
+                  <option value="">Bet koks sezonas</option>
+                  <option value="spring">Pavasaris / Spring / Wiosna / Pavasaris</option>
+                  <option value="summer">Vasara / Summer / Lato / Vasara</option>
+                  <option value="autumn">Ruduo / Autumn / Jesień / Rudens</option>
+                  <option value="winter">Žiema / Winter / Zima / Ziema</option>
+                </select>
+              </label>
+            </div>
+            <div class="button-row discovery-actions">
+              <button id="searchFishingArticles" class="primary" type="button">SEARCH FISHING ARTICLES</button>
+              <button id="clearDiscoveryResults" class="secondary" type="button">Išvalyti rezultatus</button>
+            </div>
+            <p class="hint">Modulis tik generuoja paieškos nuorodas ir atidaro paieškos sistemas. Jis nerenka ir neskaitys rezultatų.</p>
+          </section>
+
+          <section id="discoverySaveCard" class="card discovery-save-card">
+            <h3>Rankinis naudingos straipsnio nuorodos perkėlimas</h3>
+            <label for="discoveryArticleUrl">Nukopijuota straipsnio URL</label>
+            <div class="search-row">
+              <input id="discoveryArticleUrl" type="url" placeholder="https://example.lt/zvejyba/straipsnis">
+              <button id="sendArticleUrlToScanner" class="secondary" type="button">Išsaugoti į skaitytuvą</button>
+            </div>
+            <p id="discoverySaveStatus" class="hint"></p>
+          </section>
+
+          <section class="card">
+            <h3>Sugeneruotos paieškos</h3>
+            <div id="discoveryResults" class="table-list">
+              <div class="empty-state">Paieškos dar negeneruotos.</div>
+            </div>
+          </section>
+        </section>
+        <section class="card">
+          <h3>Mėgstami tinklaraščiai</h3>
+          <form id="sourceForm" class="inline-form">
+            <input id="sourceName" type="text" placeholder="Pavadinimas" required>
+            <input id="sourceUrl" type="url" placeholder="https://..." required>
+            <button class="primary" type="submit">Išsaugoti</button>
+          </form>
+          <div id="sourceList"></div>
+          <h3 class="section-subtitle">Paskutinis analizės rezultatas</h3>
+          <pre id="analysisPreview" class="analysis-preview">Dar nėra analizės.</pre>
+        </section>
+      </div>
+    </section>
+
+    <section id="articles-view" class="view">
+      <div class="view-heading"><div><p class="eyebrow dark">Importuotos žinios</p><h2>Žūklės straipsniai</h2></div></div>
+      <div class="toolbar">
+        <input id="articleSearch" type="search" placeholder="Ieškoti straipsnių...">
+        <select id="articleSort"><option value="publicationDesc">Naujausia publikacija</option><option value="fishingDesc">Naujausia žūklė</option><option value="titleAsc">Pavadinimas</option></select>
+      </div>
+      <div id="articleList" class="table-list"></div>
+    </section>
+
+    <section id="species-view" class="view">
+      <div class="view-heading"><div><p class="eyebrow dark">Mėgimų statistika</p><h2>Žuvų rūšys</h2></div></div>
+      <div id="speciesList" class="card-grid"></div>
+    </section>
+
+    <section id="locations-view" class="view">
+      <div class="view-heading"><div><p class="eyebrow dark">Patvirtintos ir tikėtinos vietos</p><h2>Žūklės vietos</h2></div></div>
+      <div id="locationList" class="table-list"></div>
+    </section>
+
+    <section id="reports-view" class="view">
+      <div class="view-heading">
+        <div><p class="eyebrow dark">Rankiniai ir išskirstyti įrašai</p><h2>Žūklės ataskaitos</h2></div>
+        <button id="newReport" class="primary" type="button">Nauja ataskaita</button>
+      </div>
+      <section id="reportEditor" class="card hidden">
+        <h3>Ataskaitos redaktorius</h3>
+        <input id="reportId" type="hidden">
+        <div class="form-grid">
+          <label>Žuvies rūšis<input id="reportSpecies" type="text"></label>
+          <label>Būdas<input id="reportTechnique" type="text"></label>
+          <label>Masalas<input id="reportBait" type="text"></label>
+          <label>Vandens tipas<select id="reportWater"><option value="">Pasirinkite</option><option>Ežeras</option><option>Upė</option><option>Tvenkinys</option><option>Jūra</option></select></label>
+          <label>Šalis<input id="reportCountry" type="text"></label>
+          <label>Regionas<input id="reportRegion" type="text"></label>
+          <label>Ežeras / upė<input id="reportWaterName" type="text"></label>
+          <label>Žūklės data<input id="reportFishingDate" type="date"></label>
+          <label>Skaičius<input id="reportCount" type="number" min="0"></label>
+          <label>Svoris (kg)<input id="reportWeight" type="number" min="0" step="0.01"></label>
+          <label>Ilgis (cm)<input id="reportLength" type="number" min="0" step="0.1"></label>
+          <label>Kilmės straipsnio URL<input id="reportUrl" type="url"></label>
+        </div>
+        <div class="coordinate-grid">
+          <label>Platuma<input id="reportLat" type="number" min="-90" max="90" step="0.000001"></label>
+          <label>Ilguma<input id="reportLon" type="number" min="-180" max="180" step="0.000001"></label>
+          <label>Patikimumas<select id="reportConfidence"><option value="HIGH">HIGH</option><option value="MEDIUM">MEDIUM</option><option value="LOW">LOW</option></select></label>
+        </div>
+        <label>Įrodymų ištrauka iš straipsnio<textarea id="reportEvidence" rows="3"></textarea></label>
+        <div class="button-row"><button id="saveReport" class="primary" type="button">Išsaugoti ataskaitą</button><button id="cancelReport" class="secondary" type="button">Atšaukti</button></div>
+      </section>
+      <div id="reportList" class="table-list"></div>
+    </section>
+
+    <section id="geo-import-view" class="view">
+      <div class="view-heading"><div><p class="eyebrow dark">Vietiniai įkėlimai</p><h2>Geografiniai duomenys</h2></div></div>
+      <section class="card">
+        <h3>Importuoti GeoJSON arba CSV</h3>
+        <p class="hint">CSV laukų pavadinimai: name, type, lat, lon, country, region. GeoJSON Point ir Polygon palaikomi; polygon atvaizduojami kaip plotų centrai.</p>
+        <input id="geoFile" type="file" accept=".geojson,.json,.csv" hidden>
+        <button id="importGeoFile" class="secondary" type="button">Pasirinkti failą</button>
+        <div id="geoImportStatus" class="hint"></div>
+        <h3 class="section-subtitle">Įkelti vietovės</h3>
+        <div id="geoPlaceList" class="table-list"></div>
+      </section>
+    </section>
+
+    <section id="settings-view" class="view">
+      <div class="view-heading"><div><p class="eyebrow dark">Duomenų kontrolė</p><h2>Nustatymai</h2></div></div>
+      <div class="settings-grid">
+        <section class="card">
+          <h3>Duomenų eksportas ir atsarginė kopija</h3>
+          <div class="button-row">
+            <button id="exportJson" class="secondary" type="button">Eksportuoti JSON</button>
+            <button id="importJson" class="secondary" type="button">Importuoti JSON</button>
+            <input id="backupFile" type="file" accept=".json" hidden>
+            <button id="exportCsv" class="secondary" type="button">Eksportuoti vietas CSV</button>
+            <button id="exportGeoJson" class="secondary" type="button">Eksportuoti GeoJSON</button>
+          </div>
+          <p id="settingsStatus" class="hint"></p>
+        </section>
+        <section class="card">
+          <h3>Saugumas ir privatumas</h3>
+          <p>Visi duomenys saugomi tik šioje naršyklėje IndexedDB. Straipsniai nėra siųsti trečiosioms šalims. Importuotas HTML niekada nėra vykdomas.</p>
+          <label class="feature-toggle"><input id="settingsDiscoveryToggle" type="checkbox"> Įjungti „Fishing Article Discovery“ modulį</label>
+          <button id="clearData" class="danger" type="button">Išvalyti visus duomenis</button>
+        </section>
+      </div>
+    </section>
+  </main>
+</body>
+</html>
