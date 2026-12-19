@@ -51,6 +51,8 @@ The temporary **Straipsnių paieška** module generates Google and Bing search l
 
 Useful article links copied from search results can be pasted into the module and transferred to **Tinklaraščio skaitytuvas**. The original URL remains available in the scanner workflow.
 
+For study use, the discovery module can also accept an explicit list of public article URLs and attempt direct browser-only retrieval of those pages. It uses CORS and 12-second request limits, removes scripts and advertisements, extracts text locally, and shows each result for confirmation before IndexedDB saving. It does not use proxies, bypass CORS, or bypass website restrictions.
+
 ## Safety and limitations
 
 - No backend, API keys, AI service or paid service is used.

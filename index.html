@@ -114,8 +114,21 @@
             </div>
           </div>
         </section>
+        <section class="card">
+          <h3>Mėgstami tinklaraščiai</h3>
+          <form id="sourceForm" class="inline-form">
+            <input id="sourceName" type="text" placeholder="Pavadinimas" required>
+            <input id="sourceUrl" type="url" placeholder="https://..." required>
+            <button class="primary" type="submit">Išsaugoti</button>
+          </form>
+          <div id="sourceList"></div>
+          <h3 class="section-subtitle">Paskutinis analizės rezultatas</h3>
+          <pre id="analysisPreview" class="analysis-preview">Dar nėra analizės.</pre>
+        </section>
+      </div>
+    </section>
 
-        <section id="discovery-view" class="view">
+    <section id="discovery-view" class="view">
           <div class="view-heading">
             <div><p class="eyebrow dark">Laikinas automatinės paieškos modulis</p><h2>Fishing Article Discovery</h2></div>
             <label class="feature-toggle"><input id="discoveryEnabledToggle" type="checkbox"> Modulis įjungtas</label>
@@ -203,25 +216,25 @@
             <p id="discoverySaveStatus" class="hint"></p>
           </section>
 
+          <section id="discoveryScrapeCard" class="card discovery-save-card">
+            <h3>Moksliniam tyrimui: identifikuotų puslapių nuskaitymas</h3>
+            <p class="hint">Įveskite po vieną viešą HTTP/HTTPS URL kiekvienoje eilutėje. Programa bandys tik tiesioginį naršyklės gavimą. CORS ar svetainės apribojimai bus nurodyti.</p>
+            <label for="discoveryScrapeUrls">Puslapių URL sąrašas</label>
+            <textarea id="discoveryScrapeUrls" rows="8" placeholder="https://example.lt/zvejyba/straipsnis-1&#10;https://example.lt/zvejyba/straipsnis-2"></textarea>
+            <div class="button-row discovery-actions">
+              <button id="scrapeFishingPages" class="primary" type="button">SCRAPE IDENTIFIED FISHING PAGES</button>
+              <button id="saveConfirmedScrapes" class="secondary" type="button" disabled>Išsaugoti patvirtintus straipsnius</button>
+            </div>
+            <p id="discoveryScrapeStatus" class="hint" aria-live="polite"></p>
+            <div id="discoveryScrapeResults" class="scrape-preview-list"></div>
+          </section>
+
           <section class="card">
             <h3>Sugeneruotos paieškos</h3>
             <div id="discoveryResults" class="table-list">
               <div class="empty-state">Paieškos dar negeneruotos.</div>
             </div>
           </section>
-        </section>
-        <section class="card">
-          <h3>Mėgstami tinklaraščiai</h3>
-          <form id="sourceForm" class="inline-form">
-            <input id="sourceName" type="text" placeholder="Pavadinimas" required>
-            <input id="sourceUrl" type="url" placeholder="https://..." required>
-            <button class="primary" type="submit">Išsaugoti</button>
-          </form>
-          <div id="sourceList"></div>
-          <h3 class="section-subtitle">Paskutinis analizės rezultatas</h3>
-          <pre id="analysisPreview" class="analysis-preview">Dar nėra analizės.</pre>
-        </section>
-      </div>
     </section>
 
     <section id="articles-view" class="view">

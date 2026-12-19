@@ -119,6 +119,7 @@ const FishingArticleDiscovery = (() => {
 
   let enabled = true;
   let currentResults = [];
+  let pendingScrapes = [];
 
   function $(id) {
     return document.getElementById(id);
@@ -149,12 +150,14 @@ const FishingArticleDiscovery = (() => {
     const toggle = $('discoveryEnabledToggle');
     const settingsToggle = $('settingsDiscoveryToggle');
     const saveCard = $('discoverySaveCard');
+    const scrapeCard = $('discoveryScrapeCard');
 
     if (nav) nav.hidden = !enabled;
     if (content) content.classList.toggle('discovery-disabled', !enabled);
     if (toggle) toggle.checked = enabled;
     if (settingsToggle) settingsToggle.checked = enabled;
     if (saveCard) saveCard.classList.toggle('discovery-disabled', !enabled);
+    if (scrapeCard) scrapeCard.classList.toggle('discovery-disabled', !enabled);
 
     if (!enabled) {
       document.querySelectorAll('#discoveryContent button, #discoveryContent input, #discoveryContent select')
@@ -162,11 +165,17 @@ const FishingArticleDiscovery = (() => {
       if (saveCard) {
         saveCard.querySelectorAll('button, input').forEach(element => element.disabled = true);
       }
+      if (scrapeCard) {
+        scrapeCard.querySelectorAll('button, input, textarea').forEach(element => element.disabled = true);
+      }
     } else {
       document.querySelectorAll('#discoveryContent button, #discoveryContent input, #discoveryContent select')
         .forEach(element => element.disabled = false);
       if (saveCard) {
         saveCard.querySelectorAll('button, input').forEach(element => element.disabled = false);
+      }
+      if (scrapeCard) {
+        scrapeCard.querySelectorAll('button, input, textarea').forEach(element => element.disabled = false);
       }
     }
   }
@@ -370,12 +379,304 @@ const FishingArticleDiscovery = (() => {
     $('discoverySaveStatus').textContent = 'Straipsnio URL perkeltas į Tinklaraščio skaitytuvą. Dar neišsaugotas kaip straipsnis.';
   }
 
+  function createScrapeReports(article, analysis) {
+    const matches = FishingGeo.findMatches(article.text, []);
+    const locations = [];
+
+    if (analysis.coordinates.length) {
+      analysis.coordinates.forEach(coordinate => locations.push({
+        lat: coordinate.lat,
+        lon: coordinate.lon,
+        locationName: coordinate.evidence,
+        country: analysis.countries[0] || '',
+        region: '',
+        confidence: 'HIGH',
+        evidence: coordinate.evidence
+      }));
+    } else if (matches.length) {
+      matches.slice(0, 5).forEach(match => locations.push({
+        lat: match.place.lat,
+        lon: match.place.lon,
+        locationName: match.place.name,
+        country: match.place.country,
+        region: match.place.region,
+        confidence: match.confidence,
+        evidence: match.place.name
+      }));
+    } else {
+      locations.push({
+        lat: null,
+        lon: null,
+        locationName: '',
+        country: analysis.countries[0] || '',
+        region: '',
+        confidence: 'LOW',
+        evidence: ''
+      });
+    }
+
+    const species = analysis.species.length ? analysis.species : ['Nenurodyta'];
+    const techniques = analysis.techniques.length ? analysis.techniques : ['Nenurodytas'];
+    const reports = [];
+
+    locations.forEach(location => {
+      species.forEach(speciesName => {
+        techniques.forEach(technique => {
+          reports.push({
+            id: crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random()}`,
+            articleId: article.id,
+            url: article.url,
+            blogName: article.blogName,
+            publicationDate: article.publicationDate,
+            fishingDate: article.fishingDate,
+            species: speciesName,
+            technique,
+            bait: analysis.equipment.filter(term =>
+              /masalas|kukur|boili|pellet/.test(FishingGeo.normalize(term))
+            ).join(', ') || '',
+            waterType: '',
+            country: location.country,
+            region: location.region,
+            waterName: location.locationName,
+            locationName: location.locationName,
+            lat: location.lat,
+            lon: location.lon,
+            confidence: location.confidence,
+            evidence: location.evidence || analysis.evidence.join(' • '),
+            catchInfo: analysis.catchInfo.join(', '),
+            count: null,
+            weight: null,
+            length: null,
+            manuallyConfirmed: false,
+            createdAt: new Date().toISOString()
+          });
+        });
+      });
+    });
+
+    return reports;
+  }
+
+  function renderScrapeResults() {
+    const container = $('discoveryScrapeResults');
+    if (!pendingScrapes.length) {
+      container.innerHTML = '';
+      $('saveConfirmedScrapes').disabled = true;
+      return;
+    }
+
+    container.innerHTML = pendingScrapes.map((pending, index) => `
+      <article class="scrape-preview">
+        <label class="scrape-confirm">
+          <input type="checkbox" class="scrape-confirm-checkbox" data-index="${index}" ${pending.confirmed ? 'checked' : ''}>
+          Patvirtinti išsaugojimui
+        </label>
+        <div><strong>${escapeHtml(pending.article.title)}</strong></div>
+        <div class="hint">${escapeHtml(pending.article.url)}</div>
+        <div><b>Publikacija:</b> ${escapeHtml(pending.article.publicationDate || 'Nenurodyta')}</div>
+        <div><b>Vieta:</b> ${escapeHtml(pending.locationSummary)}</div>
+        <div><b>Žuvys:</b> ${escapeHtml(pending.analysis.species.join(', ') || 'Nerasta')}</div>
+        <div><b>Būdai:</b> ${escapeHtml(pending.analysis.techniques.join(', ') || 'Nerasta')}</div>
+        <div><b>Įranga / masalai:</b> ${escapeHtml(pending.analysis.equipment.join(', ') || 'Nerasta')}</div>
+        <div><b>Įrodymai:</b> ${escapeHtml(pending.analysis.evidence.join(' • ') || 'Nerasta')}</div>
+      </article>
+    `).join('');
+
+    container.querySelectorAll('.scrape-confirm-checkbox').forEach(checkbox => {
+      checkbox.addEventListener('change', event => {
+        const pendingIndex = Number(event.target.dataset.index);
+        pendingScrapes[pendingIndex].confirmed = event.target.checked;
+        $('saveConfirmedScrapes').disabled =
+          !pendingScrapes.some(pending => pending.confirmed);
+      });
+    });
+
+    $('saveConfirmedScrapes').disabled =
+      !pendingScrapes.some(pending => pending.confirmed);
+  }
+
+  async function scrapeFishingPages() {
+    if (!enabled) return;
+
+    const rawUrls = $('discoveryScrapeUrls').value
+      .split(/\r?\n/)
+      .map(value => value.trim())
+      .filter(Boolean);
+
+    const urls = [...new Set(rawUrls.map(validateHttpUrl).filter(Boolean))].slice(0, 50);
+    if (!urls.length) {
+      $('discoveryScrapeStatus').textContent =
+        'Įveskite bent vieną galiojantį HTTP arba HTTPS URL.';
+      return;
+    }
+
+    const button = $('scrapeFishingPages');
+    button.disabled = true;
+    button.textContent = 'Nuskaitoma...';
+    pendingScrapes = [];
+    renderScrapeResults();
+
+    const existingArticles = await FishingDB.getAll('articles');
+    const existingFingerprints = new Set(existingArticles.map(article => article.fingerprint));
+    let successful = 0;
+    let failed = 0;
+    let duplicates = 0;
+
+    for (let index = 0; index < urls.length; index++) {
+      const url = urls[index];
+      $('discoveryScrapeStatus').textContent =
+        `Nuskaitoma ${index + 1}/${urls.length}: ${url}`;
+
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), 12000);
+
+      try {
+        const response = await fetch(url, {
+          mode: 'cors',
+          signal: controller.signal,
+          redirect: 'follow',
+          headers: { Accept: 'text/html,text/plain;q=0.9,*/*;q=0.8' }
+        });
+        clearTimeout(timeout);
+
+        if (!response.ok) {
+          throw new Error(`HTTP ${response.status}`);
+        }
+
+        const raw = await response.text();
+        if (!raw || raw.length > 2000000) {
+          throw new Error('Puslapio turinys tuščias arba viršija 2 MB ribą.');
+        }
+
+        const contentType = response.headers.get('content-type') || '';
+        let text = '';
+        let doc = null;
+
+        if (contentType.includes('text/html') || /<html/i.test(raw)) {
+          doc = FishingExtraction.sanitizeHtml(raw);
+          text = FishingExtraction.htmlToText(raw);
+        } else {
+          text = raw.replace(/\0/g, '').slice(0, 500000);
+        }
+
+        text = text.trim();
+        if (text.length < 100) {
+          throw new Error('Gauto turinio nepakanka saugiems analitiniams duomenims.');
+        }
+
+        const fingerprint = await FishingExtraction.fingerprint(text);
+        if (existingFingerprints.has(fingerprint)) {
+          duplicates++;
+          continue;
+        }
+        existingFingerprints.add(fingerprint);
+
+        const title =
+          doc?.querySelector('title')?.textContent?.trim() ||
+          doc?.querySelector('h1')?.textContent?.trim() ||
+          'Neįvardytas straipsnis';
+        const publicationDate =
+          FishingExtraction.findPublicationDate(doc, text);
+        const analysis = FishingExtraction.analyze(text, doc, publicationDate);
+        const article = {
+          id: crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random()}`,
+          title,
+          text,
+          url,
+          blogName: new URL(url).hostname,
+          publicationDate,
+          fishingDate: '',
+          fingerprint,
+          analysis,
+          evidence: analysis.evidence,
+          importedAt: new Date().toISOString(),
+          source: 'CORS-permitted public page scrape'
+        };
+
+        const matches = FishingGeo.findMatches(text, []);
+        const locationSummary = analysis.coordinates.length
+          ? analysis.coordinates.map(point => `GPS: ${point.lat}, ${point.lon}`).join('; ')
+          : matches.length
+            ? matches.map(match => `${match.place.name} (${match.confidence})`).join(', ')
+            : 'Vieta neidentifikuota — koordinates nekuria ši programa.';
+
+        const reports = createScrapeReports(article, analysis);
+        pendingScrapes.push({
+          article,
+          reports,
+          analysis,
+          locationSummary,
+          confirmed: false
+        });
+        successful++;
+      } catch (error) {
+        failed++;
+        let reason = error.message;
+        if (error.name === 'AbortError') reason = 'Gavimo laikas baigėsi po 12 sekundžių.';
+        else if (error instanceof TypeError) reason = 'Naršyklė užblokavo gavimą dėl CORS arba tinklo klaidos.';
+
+        pendingScrapes.push({
+          article: {
+            id: '',
+            title: 'Nepavyko nuskaityti puslapio',
+            text: '',
+            url,
+            publicationDate: '',
+            blogName: new URL(url).hostname
+          },
+          reports: [],
+          analysis: {
+            species: [], techniques: [], equipment: [], evidence: [],
+            coordinates: [], countries: [], catchInfo: [], conditions: {}
+          },
+          locationSummary: reason,
+          confirmed: false,
+          failed: true
+        });
+      } finally {
+        clearTimeout(timeout);
+      }
+    }
+
+    renderScrapeResults();
+    button.disabled = false;
+    button.textContent = 'SCRAPE IDENTIFIED FISHING PAGES';
+    $('discoveryScrapeStatus').textContent =
+      `Baigta. Sėkminga: ${successful}; dublikatų: ${duplicates}; klaidų: ${failed}. ${successful ? 'Patikrinkite rezultatus prieš išsaugant.' : ''}`;
+  }
+
+  async function saveConfirmedScrapes() {
+    const confirmed = pendingScrapes.filter(pending => pending.confirmed && !pending.failed);
+    if (!confirmed.length) return;
+
+    let savedArticles = 0;
+    let savedReports = 0;
+
+    for (const pending of confirmed) {
+      await FishingDB.put('articles', pending.article);
+      savedArticles++;
+      for (const report of pending.reports) {
+        await FishingDB.put('reports', report);
+        savedReports++;
+      }
+    }
+
+    pendingScrapes = pendingScrapes.filter(pending =>
+      !pending.confirmed || pending.failed
+    );
+    renderScrapeResults();
+    $('discoveryScrapeStatus').textContent =
+      `Išsaugota patvirtintų straipsnių: ${savedArticles}; ataskaitų: ${savedReports}.`;
+  }
+
   function bind() {
     $('searchFishingArticles')?.addEventListener('click', openSearches);
     $('clearDiscoveryResults')?.addEventListener('click', clearResults);
     $('sendArticleUrlToScanner')?.addEventListener('click', sendArticleUrlToScanner);
     $('discoveryEnabledToggle')?.addEventListener('change', event => setEnabled(event.target.checked));
     $('settingsDiscoveryToggle')?.addEventListener('change', event => setEnabled(event.target.checked));
+    $('scrapeFishingPages')?.addEventListener('click', scrapeFishingPages);
+    $('saveConfirmedScrapes')?.addEventListener('click', saveConfirmedScrapes);
   }
 
   function init() {
